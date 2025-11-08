@@ -1,0 +1,198 @@
+import java.sql.*;
+import java.util.*;
+
+// Abstract Class (Abstraction)
+abstract class Appliance {
+    private int id;                // DB ID
+    private String brand;          // Encapsulation
+    private int warrantyMonths;
+    private int stock;
+
+    public Appliance(int id, String brand, int warrantyMonths, int stock) {
+        this.id = id;
+        this.brand = brand;
+        this.warrantyMonths = warrantyMonths;
+        this.stock = stock;
+    }
+
+    // Getters
+    public int getId() { return id; }
+    public String getBrand() { return brand; }
+    public int getWarrantyMonths() { return warrantyMonths; }
+    public int getStock() { return stock; }
+
+    // Update stock in object and DB
+    public void addStock(int quantity, Connection conn) {
+        if (quantity > 0) {
+            stock += quantity;
+            updateStockInDB(conn);
+            System.out.println(quantity + " units of " + brand + " added. Current stock: " + stock);
+        } else {
+            System.out.println("Invalid quantity!");
+        }
+    }
+
+    public void reduceStock(int quantity, Connection conn) {
+        if (quantity > 0 && quantity <= stock) {
+            stock -= quantity;
+            updateStockInDB(conn);
+        } else {
+            System.out.println("Not enough stock!");
+        }
+    }
+
+    // Update stock in DB
+    private void updateStockInDB(Connection conn) {
+        String sql = "UPDATE appliances SET stock=? WHERE id=?";
+        try (PreparedStatement pst = conn.prepareStatement(sql)) {
+            pst.setInt(1, stock);
+            pst.setInt(2, id);
+            pst.executeUpdate();
+        } catch (SQLException e) {
+            System.out.println("DB Error: " + e.getMessage());
+        }
+    }
+
+    public abstract void sell(int quantity, boolean extendedWarranty, Connection conn);
+
+    public void displayStock() {
+        System.out.println(brand + " | Warranty: " + warrantyMonths + " months | Stock: " + stock);
+    }
+}
+
+// Mobile Class
+class Mobile extends Appliance {
+    public Mobile(int id, String brand, int warrantyMonths, int stock) {
+        super(id, brand, warrantyMonths, stock);
+    }
+
+    @Override
+    public void sell(int quantity, boolean extendedWarranty, Connection conn) {
+        if (getStock() >= quantity) {
+            reduceStock(quantity, conn);
+            int totalWarranty = getWarrantyMonths() + (extendedWarranty ? 12 : 0);
+            System.out.println(quantity + " Mobile(s) [" + getBrand() + "] sold with warranty: " + totalWarranty + " months.");
+        } else {
+            System.out.println("Not enough stock for Mobile: " + getBrand());
+        }
+    }
+}
+
+// Laptop Class
+class Laptop extends Appliance {
+    public Laptop(int id, String brand, int warrantyMonths, int stock) {
+        super(id, brand, warrantyMonths, stock);
+    }
+
+    @Override
+    public void sell(int quantity, boolean extendedWarranty, Connection conn) {
+        if (getStock() >= quantity) {
+            reduceStock(quantity, conn);
+            int totalWarranty = getWarrantyMonths() + (extendedWarranty ? 24 : 0);
+            System.out.println(quantity + " Laptop(s) [" + getBrand() + "] sold with warranty: " + totalWarranty + " months.");
+        } else {
+            System.out.println("Not enough stock for Laptop: " + getBrand());
+        }
+    }
+}
+
+// TV Class
+class TV extends Appliance {
+    public TV(int id, String brand, int warrantyMonths, int stock) {
+        super(id, brand, warrantyMonths, stock);
+    }
+
+    @Override
+    public void sell(int quantity, boolean extendedWarranty, Connection conn) {
+        if (getStock() >= quantity) {
+            reduceStock(quantity, conn);
+            int totalWarranty = getWarrantyMonths() + (extendedWarranty ? 6 : 0);
+            System.out.println(quantity + " TV(s) [" + getBrand() + "] sold with warranty: " + totalWarranty + " months.");
+        } else {
+            System.out.println("Not enough stock for TV: " + getBrand());
+        }
+    }
+}
+
+// Main Program
+public class InventoryTracker {
+    private static Connection getConnection() throws SQLException {
+        String url = "jdbc:mysql://localhost:3306/inventory_db";
+        String user = "root";        // Replace with your DB username
+        String password = "password"; // Replace with your DB password
+        return DriverManager.getConnection(url, user, password);
+    }
+
+    private static Map<Integer, Appliance> loadAppliances(Connection conn) throws SQLException {
+        Map<Integer, Appliance> appliances = new HashMap<>();
+        String sql = "SELECT * FROM appliances";
+        try (Statement stmt = conn.createStatement(); ResultSet rs = stmt.executeQuery(sql)) {
+            while (rs.next()) {
+                int id = rs.getInt("id");
+                String type = rs.getString("type");
+                String brand = rs.getString("brand");
+                int warranty = rs.getInt("warrantyMonths");
+                int stock = rs.getInt("stock");
+
+                if (type.equalsIgnoreCase("Mobile")) appliances.put(id, new Mobile(id, brand, warranty, stock));
+                else if (type.equalsIgnoreCase("Laptop")) appliances.put(id, new Laptop(id, brand, warranty, stock));
+                else if (type.equalsIgnoreCase("TV")) appliances.put(id, new TV(id, brand, warranty, stock));
+            }
+        }
+        return appliances;
+    }
+
+    public static void main(String[] args) {
+        try (Connection conn = getConnection(); Scanner sc = new Scanner(System.in)) {
+            Map<Integer, Appliance> appliances = loadAppliances(conn);
+
+            boolean running = true;
+            while (running) {
+                System.out.println("\n===== Electronics Appliance Inventory Tracker =====");
+                System.out.println("1. Add Stock");
+                System.out.println("2. Sell Item");
+                System.out.println("3. View Inventory");
+                System.out.println("4. Exit");
+                System.out.print("Choose an option: ");
+                int choice = sc.nextInt();
+
+                switch (choice) {
+                    case 1:
+                        System.out.println("Enter Appliance ID to add stock:");
+                        int idAdd = sc.nextInt();
+                        System.out.print("Enter quantity: ");
+                        int qtyAdd = sc.nextInt();
+                        if (appliances.containsKey(idAdd)) appliances.get(idAdd).addStock(qtyAdd, conn);
+                        else System.out.println("Invalid ID!");
+                        break;
+
+                    case 2:
+                        System.out.println("Enter Appliance ID to sell:");
+                        int idSell = sc.nextInt();
+                        System.out.print("Enter quantity: ");
+                        int qtySell = sc.nextInt();
+                        System.out.print("Extended warranty? (true/false): ");
+                        boolean extWarranty = sc.nextBoolean();
+                        if (appliances.containsKey(idSell)) appliances.get(idSell).sell(qtySell, extWarranty, conn);
+                        else System.out.println("Invalid ID!");
+                        break;
+
+                    case 3:
+                        System.out.println("\n--- Current Inventory ---");
+                        appliances.values().forEach(Appliance::displayStock);
+                        break;
+
+                    case 4:
+                        running = false;
+                        System.out.println("Exiting Inventory Tracker. Goodbye!");
+                        break;
+
+                    default:
+                        System.out.println("Invalid option! Try again.");
+                }
+            }
+        } catch (SQLException e) {
+            System.out.println("Database connection error: " + e.getMessage());
+        }
+    }
+}
